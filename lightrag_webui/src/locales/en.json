@@ -33,6 +33,7 @@
     "guestMode": "Login Free"
   },
   "common": {
+    "creating": "Creating...",
     "cancel": "Cancel",
     "save": "Save",
     "saving": "Saving...",
@@ -55,6 +56,24 @@
       "cacheClearFailed": "Failed to clear cache:\n{{error}}",
       "failed": "Clear Documents Failed:\n{{message}}",
       "error": "Clear Documents Failed:\n{{error}}"
+    },
+    "deleteDocument": {
+      "tooltip": "Delete document",
+      "title": "Delete Document",
+      "description": "Are you sure you want to delete document \"{{title}}\"?",
+      "warning": "WARNING: This action will permanently delete this document and cannot be undone!",
+      "smartDeletionNote": "Smart Deletion",
+      "smartDeletionDescription": "The system will automatically check and handle entity and relationship merging situations. If entities or relationships come from multiple documents, only the parts related to this document will be removed.",
+      "confirm": "This action will delete the document and all nodes and relationship data extracted from this document.",
+      "confirmPrompt": "Type 'delete' to confirm deletion",
+      "confirmPlaceholder": "Type delete to confirm",
+      "confirmButton": "Delete",
+      "deleting": "Deleting...",
+      "success": "Document \"{{title}}\" deleted successfully",
+      "notFound": "Document {{id}} not found",
+      "busy": "Cannot delete document, pipeline is busy",
+      "failed": "Failed to delete document: {{message}}",
+      "error": "Failed to delete document: {{error}}"
     },
     "uploadDocuments": {
       "button": "Upload",
@@ -105,7 +124,8 @@
         "chunks": "Chunks",
         "created": "Created",
         "updated": "Updated",
-        "metadata": "Metadata"
+        "metadata": "Metadata",
+        "actions": "Actions"
       },
       "status": {
         "all": "All",
@@ -143,10 +163,16 @@
   "graphPanel": {
     "dataIsTruncated": "Graph data is truncated to Max Nodes",
     "statusDialog": {
-      "title": "LightRAG Server Settings",
+      "title": "Server Settings",
       "description": "View current system status and connection information"
     },
     "legend": "Legend",
+    "selectOneType": "Select One Type",
+    "showAll": "Show All",
+    "clearFilter": "Clear Filter",
+    "clickToFilter": "Click to filter this type",
+    "clickToShow": "Click to show this type",
+    "filteredTypes": "Filtered {{count}}/{{total}} types",
     "nodeTypes": {
       "person": "Person",
       "category": "Category",
@@ -266,8 +292,9 @@
           "description": "Description",
           "entity_id": "Name",
           "entity_type": "Type",
-          "source_id": "SrcID",
-          "Neighbour": "Neigh",
+          "source_id": "Source ID",
+          "chunk_index": "Chunk Index",
+          "Neighbour": "Neighbour",
           "file_path": "Source",
           "keywords": "Keys",
           "weight": "Weight"
@@ -294,7 +321,23 @@
       "andOthers": "And {count} others",
       "refreshTooltip": "Reload data(After file added)"
     },
-    "emptyGraph": "Empty(Try Reload Again)"
+    "emptyGraph": "Empty(Try Reload Again)",
+    "createNode": {
+      "title": "Create New Node",
+      "description": "Create a new node and establish a relationship with the current node",
+      "documentBasedNotice": "Note: New nodes are created through document processing and may take a few seconds to appear in the graph.",
+      "entityName": "Node Name",
+      "entityNamePlaceholder": "Enter node name",
+      "entityType": "Node Type",
+      "entityTypePlaceholder": "Enter node type",
+      "description": "Node Description",
+      "descriptionPlaceholder": "Enter node description",
+      "relationDescription": "Relationship Description",
+      "relationDescriptionPlaceholder": "Enter relationship description with the current node",
+      "entityNameRequired": "Node name cannot be empty",
+      "success": "Node created successfully",
+      "error": "Failed to create node"
+    }
   },
   "retrievePanel": {
     "chatMessage": {

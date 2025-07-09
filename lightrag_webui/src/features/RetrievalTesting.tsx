@@ -80,26 +80,38 @@ export default function RetrievalTesting() {
     })
   }, [])
 
+  // 处理表单提交的核心函数 - 负责执行用户查询并管理整个问答流程
   const handleSubmit = useCallback(
     async (e: React.FormEvent) => {
+      // 阻止表单默认提交行为
       e.preventDefault()
+      // 如果输入为空或正在加载中，则直接返回
       if (!inputValue.trim() || isLoading) return
 
-      // Parse query mode prefix
+      // === 第一步：解析查询模式前缀 ===
+      // 支持的查询模式：naive(简单)、local(本地)、global(全局)、hybrid(混合)、mix(混合增强)、bypass(绕过)
       const allowedModes: QueryMode[] = ['naive', 'local', 'global', 'hybrid', 'mix', 'bypass']
+      
+      // 使用正则表达式匹配形如 "/模式 查询内容" 的输入格式
+      // 例如："/local 什么是人工智能？" 会被解析为模式=local，查询=什么是人工智能？
       const prefixMatch = inputValue.match(/^\/(\w+)\s+(.+)/)
-      let modeOverride: QueryMode | undefined = undefined
-      let actualQuery = inputValue
+      let modeOverride: QueryMode | undefined = undefined  // 用于覆盖默认查询模式
+      let actualQuery = inputValue  // 实际的查询内容
 
-      // If input starts with a slash, but does not match the valid prefix pattern, treat as error
+      // 检查输入是否以斜杠开头但不符合正确的前缀格式
+      // 正则 /^\/\S+/ 匹配以斜杠开头后跟非空白字符的字符串
       if (/^\/\S+/.test(inputValue) && !prefixMatch) {
+        // 如果格式错误，显示错误信息并退出
         setInputError(t('retrievePanel.retrieval.queryModePrefixInvalid'))
         return
       }
 
+      // 如果成功匹配到模式前缀
       if (prefixMatch) {
-        const mode = prefixMatch[1] as QueryMode
-        const query = prefixMatch[2]
+        const mode = prefixMatch[1] as QueryMode  // 提取模式名称
+        const query = prefixMatch[2]              // 提取查询内容
+        
+        // 验证模式是否在允许的模式列表中
         if (!allowedModes.includes(mode)) {
           setInputError(
             t('retrievePanel.retrieval.queryModeError', {
@@ -108,58 +120,67 @@ export default function RetrievalTesting() {
           )
           return
         }
-        modeOverride = mode
-        actualQuery = query
+        modeOverride = mode      // 设置模式覆盖
+        actualQuery = query      // 设置实际查询内容（去除前缀）
       }
 
-      // Clear error message
+      // === 第二步：准备消息对象 ===
+      // 清除之前的错误信息
       setInputError('')
 
-      // Create messages
-      // Save the original input (with prefix if any) in userMessage.content for display
+      // 创建用户消息对象
+      // 保存原始输入（包含前缀）用于显示
       const userMessage: MessageWithError = {
-        id: generateUniqueId(), // Use browser-compatible ID generation
-        content: inputValue,
+        id: generateUniqueId(), // 生成浏览器兼容的唯一ID
+        content: inputValue,    // 显示原始输入（包含模式前缀）
         role: 'user'
       }
 
+      // 创建助手消息对象（初始为空，将逐步填充响应内容）
       const assistantMessage: MessageWithError = {
-        id: generateUniqueId(), // Use browser-compatible ID generation
-        content: '',
-        role: 'assistant',
-        mermaidRendered: false
+        id: generateUniqueId(), // 生成唯一ID
+        content: '',            // 初始内容为空
+        role: 'assistant',      // 角色为助手
+        mermaidRendered: false  // Mermaid图表渲染状态标记
       }
 
+      // 保存当前消息历史的副本
       const prevMessages = [...messages]
 
-      // Add messages to chatbox
+      // === 第三步：更新UI状态 ===
+      // 将新消息添加到聊天框中
       setMessages([...prevMessages, userMessage, assistantMessage])
 
-      // Reset scroll following state for new query
+      // 重置滚动跟随状态，确保新查询时能自动滚动到底部
       shouldFollowScrollRef.current = true
-      // Set flag to indicate we're receiving a response
+      // 设置标志表示正在接收响应
       isReceivingResponseRef.current = true
 
-      // Force scroll to bottom after messages are rendered
+      // 强制滚动到底部（异步执行，确保DOM已更新）
       setTimeout(() => {
         scrollToBottom()
       }, 0)
 
-      // Clear input and set loading
+      // 清空输入框并设置加载状态
       setInputValue('')
       setIsLoading(true)
 
-      // Create a function to update the assistant's message
+      // === 第四步：定义响应更新函数 ===
+      // 用于更新助手消息内容的函数（支持流式和非流式更新）
       const updateAssistantMessage = (chunk: string, isError?: boolean) => {
+        // 将新的文本块追加到助手消息中
         assistantMessage.content += chunk
 
-        // Detect if the assistant message contains a complete mermaid code block
-        // Simple heuristic: look for ```mermaid ... ```
+        // === Mermaid图表检测逻辑 ===
+        // 检测助手消息是否包含完整的Mermaid代码块
+        // 使用正则表达式查找 ```mermaid ... ``` 格式的代码块
         const mermaidBlockRegex = /```mermaid\s+([\s\S]+?)```/g
         let mermaidRendered = false
         let match
+        
+        // 遍历所有匹配的Mermaid代码块
         while ((match = mermaidBlockRegex.exec(assistantMessage.content)) !== null) {
-          // If the block is not too short, consider it complete
+          // 如果代码块内容不为空且长度大于10字符，认为是完整的图表
           if (match[1] && match[1].trim().length > 10) {
             mermaidRendered = true
             break
@@ -167,9 +188,11 @@ export default function RetrievalTesting() {
         }
         assistantMessage.mermaidRendered = mermaidRendered
 
+        // 更新消息状态（React状态更新）
         setMessages((prev) => {
           const newMessages = [...prev]
           const lastMessage = newMessages[newMessages.length - 1]
+          // 确保更新的是助手消息
           if (lastMessage.role === 'assistant') {
             lastMessage.content = assistantMessage.content
             lastMessage.isError = isError
@@ -178,8 +201,9 @@ export default function RetrievalTesting() {
           return newMessages
         })
 
-        // After updating content, scroll to bottom if auto-scroll is enabled
-        // Use a longer delay to ensure DOM has updated
+        // === 自动滚动逻辑 ===
+        // 如果启用了自动滚动，在内容更新后滚动到底部
+        // 使用较长的延迟确保DOM已完全更新
         if (shouldFollowScrollRef.current) {
           setTimeout(() => {
             scrollToBottom()
@@ -187,47 +211,60 @@ export default function RetrievalTesting() {
         }
       }
 
-      // Prepare query parameters
+      // === 第五步：准备查询参数 ===
       const state = useSettingsStore.getState()
       const queryParams = {
-        ...state.querySettings,
-        query: actualQuery,
+        ...state.querySettings,        // 展开查询设置（包含各种配置参数）
+        query: actualQuery,            // 实际查询内容（已去除模式前缀）
         conversation_history: prevMessages
-          .filter((m) => m.isError !== true)
-          .slice(-(state.querySettings.history_turns || 0) * 2)
-          .map((m) => ({ role: m.role, content: m.content })),
-        ...(modeOverride ? { mode: modeOverride } : {})
+          .filter((m) => m.isError !== true)  // 过滤掉错误消息
+          .slice(-(state.querySettings.history_turns || 0) * 2)  // 取最近N轮对话（用户+助手=2条消息）
+          .map((m) => ({ role: m.role, content: m.content })),    // 转换为API需要的格式
+        ...(modeOverride ? { mode: modeOverride } : {})  // 如果有模式覆盖，则应用它
       }
 
+      // === 第六步：执行查询 ===
       try {
-        // Run query
+        // 根据设置选择流式或非流式查询
         if (state.querySettings.stream) {
+          // === 流式查询 ===
           let errorMessage = ''
+          
+          // 调用流式API，实时接收响应片段
           await queryTextStream(queryParams, updateAssistantMessage, (error) => {
-            errorMessage += error
+            errorMessage += error  // 累积错误信息
           })
+          
+          // 如果有错误信息，将其添加到响应中
           if (errorMessage) {
             if (assistantMessage.content) {
               errorMessage = assistantMessage.content + '\n' + errorMessage
             }
-            updateAssistantMessage(errorMessage, true)
+            updateAssistantMessage(errorMessage, true)  // 标记为错误
           }
         } else {
+          // === 非流式查询 ===
+          // 一次性获取完整响应
           const response = await queryText(queryParams)
           updateAssistantMessage(response.response)
         }
       } catch (err) {
-        // Handle error
+        // === 错误处理 ===
+        // 捕获API调用过程中的任何错误
         updateAssistantMessage(`${t('retrievePanel.retrieval.error')}\n${errorMessage(err)}`, true)
       } finally {
-        // Clear loading and add messages to state
-        setIsLoading(false)
-        isReceivingResponseRef.current = false
+        // === 清理工作 ===
+        // 无论成功失败都要执行的清理操作
+        setIsLoading(false)  // 清除加载状态
+        isReceivingResponseRef.current = false  // 清除接收响应标志
+        
+        // 将完整的对话保存到历史记录中
         useSettingsStore
           .getState()
           .setRetrievalHistory([...prevMessages, userMessage, assistantMessage])
       }
     },
+    // 依赖项：当这些值变化时，useCallback会重新创建函数
     [inputValue, isLoading, messages, setMessages, t, scrollToBottom]
   )
 

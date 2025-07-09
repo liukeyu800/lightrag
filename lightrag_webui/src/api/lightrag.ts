@@ -507,6 +507,16 @@ export const clearDocuments = async (): Promise<DocActionResponse> => {
   return response.data
 }
 
+export type DeleteDocumentResponse = {
+  status: 'success' | 'not_found' | 'busy' | 'fail'
+  message: string
+}
+
+export const deleteDocument = async (documentId: string): Promise<DeleteDocumentResponse> => {
+  const response = await axiosInstance.delete(`/documents/${documentId}`)
+  return response.data
+}
+
 export const clearCache = async (modes?: string[]): Promise<{
   status: 'success' | 'fail'
   message: string
@@ -644,4 +654,67 @@ export const checkEntityNameExists = async (entityName: string): Promise<boolean
     console.error('Error checking entity name:', error)
     return false
   }
+}
+
+// Document chunks types and API
+export type ChunkResponse = {
+  chunk_id: string
+  content: string
+  tokens: number
+  chunk_order_index: number
+  file_path: string
+}
+
+export type DocumentChunksResponse = {
+  document_id: string
+  total_chunks: number
+  chunks: ChunkResponse[]
+}
+
+/**
+ * Gets all chunks for a specific document
+ * @param documentId The ID of the document to get chunks for
+ * @returns Promise with the document chunks information
+ */
+export const getDocumentChunks = async (documentId: string): Promise<DocumentChunksResponse> => {
+  const response = await axiosInstance.get(`/documents/${encodeURIComponent(documentId)}/chunks`)
+  return response.data
+}
+
+export type CreateEntityRequest = {
+  entity_name: string;
+  entity_data: Record<string, any>;
+}
+
+export type CreateRelationRequest = {
+  source_id: string;
+  target_id: string;
+  relation_data: Record<string, any>;
+}
+
+/**
+ * Creates a new entity in the knowledge graph
+ * @param request The entity creation request containing name and data
+ * @returns Promise with the created entity information
+ */
+export const createEntity = async (request: CreateEntityRequest): Promise<DocActionResponse> => {
+  const response = await axiosInstance.post('/graph/entity/create', {
+    entity_name: request.entity_name,
+    entity_data: request.entity_data
+  })
+  return response.data
+}
+
+/**
+ * Creates a new relation in the knowledge graph
+ * @param request The relation creation request containing source, target and data
+ * @returns Promise with the created relation information
+ */
+export const createRelation = async (request: CreateRelationRequest): Promise<DocActionResponse> => {
+  const response = await axiosInstance.post('/graph/relation/create', {
+    source_id: request.source_id,
+    target_id: request.target_id,
+    relation_data: request.relation_data
+  })
+  return response.data
 }

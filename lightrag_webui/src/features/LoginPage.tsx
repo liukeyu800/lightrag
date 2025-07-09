@@ -43,19 +43,29 @@ const LoginPage = () => {
         }
 
         // Check auth status
-        const status = await getAuthStatus()
+        try {
+          const status = await getAuthStatus()
 
-        // Set session flag for version check to avoid duplicate checks in App component
-        if (status.core_version || status.api_version) {
-          sessionStorage.setItem('VERSION_CHECKED_FROM_LOGIN', 'true');
-        }
-
-        if (!status.auth_configured && status.access_token) {
-          // If auth is not configured, use the guest token and redirect
-          login(status.access_token, true, status.core_version, status.api_version, status.webui_title || null, status.webui_description || null)
-          if (status.message) {
-            toast.info(status.message)
+          // Set session flag for version check to avoid duplicate checks in App component
+          if (status.core_version || status.api_version) {
+            sessionStorage.setItem('VERSION_CHECKED_FROM_LOGIN', 'true');
           }
+
+          if (!status.auth_configured && status.access_token) {
+            // If auth is not configured, use the guest token and redirect
+            login(status.access_token, true, status.core_version, status.api_version, status.webui_title || null, status.webui_description || null)
+            if (status.message) {
+              toast.info(status.message)
+            }
+            navigate('/')
+            return
+          }
+        } catch (error) {
+          // 如果认证检查失败，假设认证已禁用，创建访客token直接登录
+          console.log('Auth check failed, assuming auth disabled, creating guest access...')
+          const guestToken = 'guest-' + Date.now() // 临时访客token
+          login(guestToken, true, null, null, null, null)
+          toast.info('认证已禁用，使用访客模式访问')
           navigate('/')
           return
         }
@@ -153,11 +163,11 @@ const LoginPage = () => {
         <CardHeader className="flex items-center justify-center space-y-2 pb-8 pt-6">
           <div className="flex flex-col items-center space-y-4">
             <div className="flex items-center gap-3">
-              <img src="logo.svg" alt="LightRAG Logo" className="h-12 w-12" />
+              <img src="logo.svg" alt="RAG Logo" className="h-12 w-12" />
               <ZapIcon className="size-10 text-emerald-400" aria-hidden="true" />
             </div>
             <div className="text-center space-y-2">
-              <h1 className="text-3xl font-bold tracking-tight">LightRAG</h1>
+              <h1 className="text-3xl font-bold tracking-tight">智能检索系统</h1>
               <p className="text-muted-foreground text-sm">
                 {t('login.description')}
               </p>

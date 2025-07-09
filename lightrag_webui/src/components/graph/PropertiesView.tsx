@@ -4,8 +4,9 @@ import Text from '@/components/ui/Text'
 import Button from '@/components/ui/Button'
 import useLightragGraph from '@/hooks/useLightragGraph'
 import { useTranslation } from 'react-i18next'
-import { GitBranchPlus, Scissors } from 'lucide-react'
+import { GitBranchPlus, Scissors, Plus } from 'lucide-react'
 import EditablePropertyRow from './EditablePropertyRow'
+import { CreateNodeDialog } from './CreateNodeDialog'
 
 /**
  * Component that view properties of elements in graph.
@@ -27,23 +28,23 @@ const PropertiesView = () => {
     let element: RawNodeType | RawEdgeType | null = null
     if (focusedNode) {
       type = 'node'
-      element = getNode(focusedNode)
+      element = getNode(focusedNode) || null
     } else if (selectedNode) {
       type = 'node'
-      element = getNode(selectedNode)
+      element = getNode(selectedNode) || null
     } else if (focusedEdge) {
       type = 'edge'
-      element = getEdge(focusedEdge, true)
+      element = getEdge(focusedEdge, true) || null
     } else if (selectedEdge) {
       type = 'edge'
-      element = getEdge(selectedEdge, true)
+      element = getEdge(selectedEdge, true) || null
     }
 
     if (element) {
-      if (type == 'node') {
-        setCurrentElement(refineNodeProperties(element as any))
-      } else {
-        setCurrentElement(refineEdgeProperties(element as any))
+      if (type === 'node' && 'labels' in element) {
+        setCurrentElement(refineNodeProperties(element as RawNodeType))
+      } else if (type === 'edge' && 'source' in element) {
+        setCurrentElement(refineEdgeProperties(element as RawEdgeType))
       }
       setCurrentType(type)
     } else {
@@ -55,22 +56,21 @@ const PropertiesView = () => {
     selectedNode,
     focusedEdge,
     selectedEdge,
-    graphDataVersion, // Add dependency on graphDataVersion to refresh when data changes
-    setCurrentElement,
-    setCurrentType,
+    graphDataVersion,
     getNode,
     getEdge
   ])
 
   if (!currentElement) {
-    return <></>
+    return null
   }
+
   return (
     <div className="bg-background/80 max-w-xs rounded-lg border-2 p-2 text-xs backdrop-blur-lg">
-      {currentType == 'node' ? (
-        <NodePropertiesView node={currentElement as any} />
+      {currentType === 'node' ? (
+        <NodePropertiesView node={currentElement as NodeType} />
       ) : (
-        <EdgePropertiesView edge={currentElement as any} />
+        <EdgePropertiesView edge={currentElement as EdgeType} />
       )}
     </div>
   )
@@ -171,211 +171,85 @@ const refineEdgeProperties = (edge: RawEdgeType): EdgeType => {
   }
 }
 
-const PropertyRow = ({
-  name,
-  value,
-  onClick,
-  tooltip,
-  nodeId,
-  edgeId,
-  dynamicId,
-  entityId,
-  entityType,
-  sourceId,
-  targetId,
-  isEditable = false
-}: {
-  name: string
-  value: any
-  onClick?: () => void
-  tooltip?: string
-  nodeId?: string
-  entityId?: string
-  edgeId?: string
-  dynamicId?: string
-  entityType?: 'node' | 'edge'
-  sourceId?: string
-  targetId?: string
-  isEditable?: boolean
-}) => {
-  const { t } = useTranslation()
-
-  const getPropertyNameTranslation = (name: string) => {
-    const translationKey = `graphPanel.propertiesView.node.propertyNames.${name}`
-    const translation = t(translationKey)
-    return translation === translationKey ? name : translation
-  }
-
-  // Use EditablePropertyRow for editable fields (description, entity_id and keywords)
-  if (isEditable && (name === 'description' || name === 'entity_id' || name === 'keywords')) {
-    return (
-      <EditablePropertyRow
-        name={name}
-        value={value}
-        onClick={onClick}
-        nodeId={nodeId}
-        entityId={entityId}
-        edgeId={edgeId}
-        dynamicId={dynamicId}
-        entityType={entityType}
-        sourceId={sourceId}
-        targetId={targetId}
-        isEditable={true}
-        tooltip={tooltip || (typeof value === 'string' ? value : JSON.stringify(value, null, 2))}
-      />
-    )
-  }
-
-  // For non-editable fields, use the regular Text component
-  return (
-    <div className="flex items-center gap-2">
-      <span className="text-primary/60 tracking-wide whitespace-nowrap">{getPropertyNameTranslation(name)}</span>:
-      <Text
-        className="hover:bg-primary/20 rounded p-1 overflow-hidden text-ellipsis"
-        tooltipClassName="max-w-80 -translate-x-13"
-        text={value}
-        tooltip={tooltip || (typeof value === 'string' ? value : JSON.stringify(value, null, 2))}
-        side="left"
-        onClick={onClick}
-      />
-    </div>
-  )
-}
-
 const NodePropertiesView = ({ node }: { node: NodeType }) => {
   const { t } = useTranslation()
+  const [showCreateDialog, setShowCreateDialog] = useState(false)
+  const graphStore = useGraphStore()
 
   const handleExpandNode = () => {
-    useGraphStore.getState().triggerNodeExpand(node.id)
+    graphStore.triggerNodeExpand(node.id)
   }
 
   const handlePruneNode = () => {
-    useGraphStore.getState().triggerNodePrune(node.id)
+    graphStore.triggerNodePrune(node.id)
   }
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex justify-between items-center">
-        <h3 className="text-md pl-1 font-bold tracking-wide text-blue-700">{t('graphPanel.propertiesView.node.title')}</h3>
-        <div className="flex gap-3">
-          <Button
-            size="icon"
-            variant="ghost"
-            className="h-7 w-7 border border-gray-400 hover:bg-gray-200 dark:border-gray-600 dark:hover:bg-gray-700"
-            onClick={handleExpandNode}
-            tooltip={t('graphPanel.propertiesView.node.expandNode')}
-          >
-            <GitBranchPlus className="h-4 w-4 text-gray-700 dark:text-gray-300" />
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-medium">{t('graphPanel.propertiesView.node.title')}</h3>
+        <div className="flex gap-2">
+          <Button onClick={handleExpandNode} size="sm">
+            <GitBranchPlus size={14} />
+            {t('graphPanel.propertiesView.node.expand')}
           </Button>
-          <Button
-            size="icon"
-            variant="ghost"
-            className="h-7 w-7 border border-gray-400 hover:bg-gray-200 dark:border-gray-600 dark:hover:bg-gray-700"
-            onClick={handlePruneNode}
-            tooltip={t('graphPanel.propertiesView.node.pruneNode')}
-          >
-            <Scissors className="h-4 w-4 text-gray-900 dark:text-gray-300" />
+          <Button onClick={() => setShowCreateDialog(true)} size="sm">
+            <Plus size={14} />
+            {t('graphPanel.propertiesView.node.create')}
+          </Button>
+          <Button onClick={handlePruneNode} size="sm" variant="destructive">
+            <Scissors size={14} />
+            {t('graphPanel.propertiesView.node.prune')}
           </Button>
         </div>
       </div>
-      <div className="bg-primary/5 max-h-96 overflow-auto rounded p-1">
-        <PropertyRow name={t('graphPanel.propertiesView.node.id')} value={String(node.id)} />
-        <PropertyRow
-          name={t('graphPanel.propertiesView.node.labels')}
-          value={node.labels.join(', ')}
-          onClick={() => {
-            useGraphStore.getState().setSelectedNode(node.id, true)
-          }}
-        />
-        <PropertyRow name={t('graphPanel.propertiesView.node.degree')} value={node.degree} />
+
+      <div className="space-y-2">
+        {Object.entries(node.properties).map(([key, value]) => (
+          <EditablePropertyRow
+            key={key}
+            name={key}
+            value={value as string}
+            nodeId={node.id}
+            entityId={node.id}
+            entityType="node"
+            isEditable={key === 'description' || key === 'entity_id' || key === 'keywords'}
+          />
+        ))}
       </div>
-      <h3 className="text-md pl-1 font-bold tracking-wide text-amber-700">{t('graphPanel.propertiesView.node.properties')}</h3>
-      <div className="bg-primary/5 max-h-96 overflow-auto rounded p-1">
-        {Object.keys(node.properties)
-          .sort()
-          .map((name) => {
-            if (name === 'created_at') return null; // Hide created_at property
-            return (
-              <PropertyRow
-                key={name}
-                name={name}
-                value={node.properties[name]}
-                nodeId={String(node.id)}
-                entityId={node.properties['entity_id']}
-                entityType="node"
-                isEditable={name === 'description' || name === 'entity_id'}
-              />
-            )
-          })}
-      </div>
-      {node.relationships.length > 0 && (
-        <>
-          <h3 className="text-md pl-1 font-bold tracking-wide text-emerald-700">
-            {t('graphPanel.propertiesView.node.relationships')}
-          </h3>
-          <div className="bg-primary/5 max-h-96 overflow-auto rounded p-1">
-            {node.relationships.map(({ type, id, label }) => {
-              return (
-                <PropertyRow
-                  key={id}
-                  name={type}
-                  value={label}
-                  onClick={() => {
-                    useGraphStore.getState().setSelectedNode(id, true)
-                  }}
-                />
-              )
-            })}
-          </div>
-        </>
-      )}
+
+      <CreateNodeDialog
+        open={showCreateDialog}
+        onOpenChange={setShowCreateDialog}
+        sourceNodeId={node.id}
+      />
     </div>
   )
 }
 
 const EdgePropertiesView = ({ edge }: { edge: EdgeType }) => {
   const { t } = useTranslation()
+
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="text-md pl-1 font-bold tracking-wide text-violet-700">{t('graphPanel.propertiesView.edge.title')}</h3>
-      <div className="bg-primary/5 max-h-96 overflow-auto rounded p-1">
-        <PropertyRow name={t('graphPanel.propertiesView.edge.id')} value={edge.id} />
-        {edge.type && <PropertyRow name={t('graphPanel.propertiesView.edge.type')} value={edge.type} />}
-        <PropertyRow
-          name={t('graphPanel.propertiesView.edge.source')}
-          value={edge.sourceNode ? edge.sourceNode.labels.join(', ') : edge.source}
-          onClick={() => {
-            useGraphStore.getState().setSelectedNode(edge.source, true)
-          }}
-        />
-        <PropertyRow
-          name={t('graphPanel.propertiesView.edge.target')}
-          value={edge.targetNode ? edge.targetNode.labels.join(', ') : edge.target}
-          onClick={() => {
-            useGraphStore.getState().setSelectedNode(edge.target, true)
-          }}
-        />
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-medium">{t('graphPanel.propertiesView.edge.title')}</h3>
       </div>
-      <h3 className="text-md pl-1 font-bold tracking-wide text-amber-700">{t('graphPanel.propertiesView.edge.properties')}</h3>
-      <div className="bg-primary/5 max-h-96 overflow-auto rounded p-1">
-        {Object.keys(edge.properties)
-          .sort()
-          .map((name) => {
-            if (name === 'created_at') return null; // Hide created_at property
-            return (
-              <PropertyRow
-                key={name}
-                name={name}
-                value={edge.properties[name]}
-                edgeId={String(edge.id)}
-                dynamicId={String(edge.dynamicId)}
-                entityType="edge"
-                sourceId={edge.sourceNode?.properties['entity_id'] || edge.source}
-                targetId={edge.targetNode?.properties['entity_id'] || edge.target}
-                isEditable={name === 'description' || name === 'keywords'}
-              />
-            )
-          })}
+
+      <div className="space-y-2">
+        {Object.entries(edge.properties).map(([key, value]) => (
+          <EditablePropertyRow
+            key={key}
+            name={key}
+            value={value as string}
+            edgeId={edge.id}
+            dynamicId={edge.dynamicId}
+            entityType="edge"
+            sourceId={edge.source}
+            targetId={edge.target}
+            isEditable={key === 'description' || key === 'keywords'}
+          />
+        ))}
       </div>
     </div>
   )

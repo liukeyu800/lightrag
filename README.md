@@ -70,6 +70,129 @@
 
 </details>
 
+## 🚀 Quick Start - Multiple Ways to Run LightRAG
+
+Choose the method that best fits your development environment:
+
+### 🔥 Method 1: UV (Recommended for Development)
+
+UV is the fastest and most modern Python package manager. Perfect for development environments.
+
+```bash
+# Clone the repository
+git clone https://github.com/HKUDS/LightRAG.git
+cd LightRAG
+
+# Create virtual environment with UV
+uv venv --python 3.11
+.venv\Scripts\activate  # Windows
+# source .venv/bin/activate  # Linux/Mac
+
+# Install dependencies with Chinese mirror for faster downloads
+uv pip install -e . -i https://pypi.tuna.tsinghua.edu.cn/simple
+uv pip install -r lightrag/api/requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+uv pip install nano-vectordb ollama pypdf2 python-docx python-pptx openpyxl -i https://pypi.tuna.tsinghua.edu.cn/simple
+
+# Configure your API keys (copy from example)
+cp config.ini.example config.ini
+# Edit config.ini with your DeepSeek/OpenAI API keys
+
+# Start the server
+python -m lightrag.api.lightrag_server --host 0.0.0.0 --port 9621
+```
+
+**Access**: Open http://localhost:9621 in your browser
+
+### 🐳 Method 2: Docker (Recommended for Production)
+
+Docker provides consistent deployment across different environments.
+
+```bash
+# Clone the repository
+git clone https://github.com/HKUDS/LightRAG.git
+cd LightRAG
+
+# Configure environment
+cp config.ini.example config.ini
+# Edit config.ini with your API keys
+
+# Start with Docker Compose
+docker compose up --build -d
+
+# View logs
+docker compose logs -f
+
+# Stop services
+docker compose down
+```
+
+**Access**: Open http://localhost:9621 in your browser
+
+**Note**: If you encounter Docker proxy issues, disable proxy settings in Docker Desktop:
+- Open Docker Desktop → Settings → Resources → Proxies
+- Uncheck "Manual proxy configuration"
+- Apply & Restart
+
+### 🐍 Method 3: Traditional Python (Conda/Pip)
+
+Standard Python environment setup for those familiar with traditional workflows.
+
+```bash
+# Clone the repository
+git clone https://github.com/HKUDS/LightRAG.git
+cd LightRAG
+
+# Create conda environment (optional but recommended)
+conda create -n lightrag python=3.11
+conda activate lightrag
+
+# Install dependencies
+pip install -e .
+pip install -r lightrag/api/requirements.txt
+pip install nano-vectordb ollama pypdf2 python-docx python-pptx openpyxl
+
+# Configure API keys
+cp config.ini.example config.ini
+# Edit config.ini with your API keys
+
+# Start the server
+python -m lightrag.api.lightrag_server --host 0.0.0.0 --port 9621
+```
+
+**Access**: Open http://localhost:9621 in your browser
+
+### ⚙️ Configuration Requirements
+
+Before running LightRAG, you need to configure:
+
+1. **LLM API**: DeepSeek, OpenAI, or other compatible APIs
+2. **Embedding Model**: Ollama with bge-m3 model (recommended)
+
+**Install Ollama and download embedding model:**
+```bash
+# Install Ollama from https://ollama.com/
+# Then download the embedding model
+ollama pull bge-m3:latest
+```
+
+**Configure API keys in `config.ini`:**
+```ini
+[llm]
+api_key = your_deepseek_or_openai_api_key
+base_url = https://api.deepseek.com/v1  # or https://api.openai.com/v1
+
+[embedding]
+ollama_host = http://localhost:11434
+model = bge-m3:latest
+```
+
+### 🌐 Features Available
+
+Once running, you can access:
+- **Web UI**: Document upload, knowledge graph visualization, query interface
+- **REST API**: Programmatic access at `/docs`
+- **Ollama-compatible API**: Use with Open WebUI and other chat interfaces
+
 ## Installation
 
 ### Install LightRAG Server

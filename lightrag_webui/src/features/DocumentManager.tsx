@@ -15,6 +15,8 @@ import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/com
 import EmptyCard from '@/components/ui/EmptyCard'
 import UploadDocumentsDialog from '@/components/documents/UploadDocumentsDialog'
 import ClearDocumentsDialog from '@/components/documents/ClearDocumentsDialog'
+import DocumentChunksDialog from '@/components/documents/DocumentChunksDialog'
+import DeleteDocumentDialog from '@/components/documents/DeleteDocumentDialog'
 
 import { getDocuments, scanNewDocuments, DocsStatusesResponse, DocStatus, DocStatusResponse } from '@/api/lightrag'
 import { errorMessage } from '@/lib/utils'
@@ -158,6 +160,8 @@ export default function DocumentManager() {
   }, []);
 
   const [showPipelineStatus, setShowPipelineStatus] = useState(false)
+  const [showChunksDialog, setShowChunksDialog] = useState(false)
+  const [selectedDocument, setSelectedDocument] = useState<{ id: string; title: string } | null>(null)
   const { t, i18n } = useTranslation()
   const health = useBackendState.use.health()
   const pipelineBusy = useBackendState.use.pipelineBusy()
@@ -173,6 +177,14 @@ export default function DocumentManager() {
   // State for document status filter
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
 
+  // Handle document click to show chunks
+  const handleDocumentClick = (doc: DocStatusResponse) => {
+    if (doc.chunks_count && doc.chunks_count > 0) {
+      const title = showFileName ? getDisplayFileName(doc) : doc.id
+      setSelectedDocument({ id: doc.id, title })
+      setShowChunksDialog(true)
+    }
+  }
 
   // Handle sort column click
   const handleSort = (field: SortField) => {
@@ -652,15 +664,36 @@ export default function DocumentManager() {
                             )}
                           </div>
                         </TableHead>
+                        <TableHead className="w-20">
+                          {t('documentPanel.documentManager.columns.actions')}
+                        </TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody className="text-sm overflow-auto">
-                      {filteredAndSortedDocs && filteredAndSortedDocs.map((doc) => (
-                        <TableRow key={doc.id}>
-                          <TableCell className="truncate font-mono overflow-visible max-w-[250px]">
+                      {filteredAndSortedDocs && filteredAndSortedDocs.map((doc) => {
+                        return (
+                        <TableRow 
+                          key={doc.id}
+                          className={cn(
+                            doc.chunks_count && doc.chunks_count > 0 
+                              ? "cursor-pointer hover:bg-red-100 dark:hover:bg-red-900/50 bg-blue-50 dark:bg-blue-900/30" 
+                              : "",
+                            "transition-colors"
+                          )}
+                          style={{ pointerEvents: 'auto' }}
+                          onClick={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            handleDocumentClick(doc)
+                          }}
+                        >
+                          <TableCell 
+                            className="truncate font-mono overflow-visible max-w-[250px]"
+                            style={{ pointerEvents: 'none' }}
+                          >
                             {showFileName ? (
                               <>
-                                <div className="group relative overflow-visible tooltip-container">
+                                <div className="group relative overflow-visible tooltip-container" style={{ pointerEvents: 'none' }}>
                                   <div className="truncate">
                                     {getDisplayFileName(doc, 30)}
                                   </div>
@@ -671,7 +704,7 @@ export default function DocumentManager() {
                                 <div className="text-xs text-gray-500">{doc.id}</div>
                               </>
                             ) : (
-                              <div className="group relative overflow-visible tooltip-container">
+                              <div className="group relative overflow-visible tooltip-container" style={{ pointerEvents: 'none' }}>
                                 <div className="truncate">
                                   {doc.id}
                                 </div>
@@ -711,15 +744,47 @@ export default function DocumentManager() {
                             )}
                           </TableCell>
                           <TableCell>{doc.content_length ?? '-'}</TableCell>
-                          <TableCell>{doc.chunks_count ?? '-'}</TableCell>
+                          <TableCell>
+                            {doc.chunks_count ? (
+                              <span className={cn(
+                                "inline-flex items-center gap-1",
+                                doc.chunks_count > 0 ? "text-blue-600 dark:text-blue-400 font-medium" : ""
+                              )}>
+                                {doc.chunks_count}
+                                {doc.chunks_count > 0 && (
+                                  <span className="text-xs text-gray-500 dark:text-gray-400">
+                                    (点击查看)
+                                  </span>
+                                )}
+                              </span>
+                            ) : (
+                              '-'
+                            )}
+                          </TableCell>
                           <TableCell className="truncate">
                             {new Date(doc.created_at).toLocaleString()}
                           </TableCell>
                           <TableCell className="truncate">
                             {new Date(doc.updated_at).toLocaleString()}
                           </TableCell>
+                          <TableCell className="w-20" onClick={(e) => e.stopPropagation()}>
+                            <DeleteDocumentDialog
+                              documentId={doc.id}
+                              documentTitle={showFileName ? getDisplayFileName(doc) : doc.id}
+                              onDocumentDeleted={async () => {
+                                // Refresh documents list
+                                try {
+                                  const updatedDocs = await getDocuments()
+                                  setDocs(updatedDocs)
+                                } catch (error) {
+                                  console.error('Failed to refresh documents:', error)
+                                }
+                              }}
+                            />
+                          </TableCell>
                         </TableRow>
-                      ))}
+                        )
+                      })}
                     </TableBody>
                   </Table>
                 </div>
@@ -728,6 +793,14 @@ export default function DocumentManager() {
           </CardContent>
         </Card>
       </CardContent>
+
+      {/* Document Chunks Dialog */}
+      <DocumentChunksDialog
+        open={showChunksDialog}
+        onOpenChange={setShowChunksDialog}
+        documentId={selectedDocument?.id || ''}
+        documentTitle={selectedDocument?.title || ''}
+      />
     </Card>
   )
 }

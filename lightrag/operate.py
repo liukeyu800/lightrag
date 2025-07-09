@@ -153,6 +153,7 @@ async def _handle_single_entity_extraction(
     record_attributes: list[str],
     chunk_key: str,
     file_path: str = "unknown_source",
+    chunk_index: int = 0,
 ):
     if len(record_attributes) < 4 or '"entity"' not in record_attributes[0]:
         return None
@@ -192,6 +193,7 @@ async def _handle_single_entity_extraction(
         description=entity_description,
         source_id=chunk_key,
         file_path=file_path,
+        chunk_index=chunk_index,
     )
 
 
@@ -199,6 +201,7 @@ async def _handle_single_relationship_extraction(
     record_attributes: list[str],
     chunk_key: str,
     file_path: str = "unknown_source",
+    chunk_index: int = 0,
 ):
     if len(record_attributes) < 5 or '"relationship"' not in record_attributes[0]:
         return None
@@ -237,6 +240,7 @@ async def _handle_single_relationship_extraction(
         keywords=edge_keywords,
         source_id=edge_source_id,
         file_path=file_path,
+        chunk_index=chunk_index,
     )
 
 
@@ -254,6 +258,7 @@ async def _merge_nodes_then_upsert(
     already_source_ids = []
     already_description = []
     already_file_paths = []
+    already_chunk_indices = []
 
     already_node = await knowledge_graph_inst.get_node(entity_name)
     if already_node:
@@ -265,6 +270,16 @@ async def _merge_nodes_then_upsert(
             split_string_by_multi_markers(already_node["file_path"], [GRAPH_FIELD_SEP])
         )
         already_description.append(already_node["description"])
+        # Handle chunk_index field for existing nodes
+        if "chunk_index" in already_node:
+            if isinstance(already_node["chunk_index"], str):
+                # If it's already a string (concatenated), split it
+                already_chunk_indices.extend(
+                    split_string_by_multi_markers(already_node["chunk_index"], [GRAPH_FIELD_SEP])
+                )
+            else:
+                # If it's still an integer, convert to string
+                already_chunk_indices.append(str(already_node["chunk_index"]))
 
     entity_type = sorted(
         Counter(
@@ -282,6 +297,9 @@ async def _merge_nodes_then_upsert(
     file_path = GRAPH_FIELD_SEP.join(
         set([dp["file_path"] for dp in nodes_data] + already_file_paths)
     )
+    # Merge chunk_index from all nodes
+    chunk_indices = [str(dp.get("chunk_index", 0)) for dp in nodes_data] + already_chunk_indices
+    chunk_index = GRAPH_FIELD_SEP.join(set(chunk_indices))
 
     force_llm_summary_on_merge = global_config["force_llm_summary_on_merge"]
 
@@ -318,6 +336,7 @@ async def _merge_nodes_then_upsert(
         description=description,
         source_id=source_id,
         file_path=file_path,
+        chunk_index=chunk_index,
         created_at=int(time.time()),
     )
     await knowledge_graph_inst.upsert_node(
@@ -346,6 +365,7 @@ async def _merge_edges_then_upsert(
     already_description = []
     already_keywords = []
     already_file_paths = []
+    already_chunk_indices = []
 
     if await knowledge_graph_inst.has_edge(src_id, tgt_id):
         already_edge = await knowledge_graph_inst.get_edge(src_id, tgt_id)
@@ -382,8 +402,20 @@ async def _merge_edges_then_upsert(
                     )
                 )
 
+            # Handle chunk_index field for existing edges
+            if "chunk_index" in already_edge and already_edge["chunk_index"] is not None:
+                if isinstance(already_edge["chunk_index"], str):
+                    # If it's already a string (concatenated), split it
+                    already_chunk_indices.extend(
+                        split_string_by_multi_markers(already_edge["chunk_index"], [GRAPH_FIELD_SEP])
+                    )
+                else:
+                    # If it's still an integer, convert to string
+                    already_chunk_indices.append(str(already_edge["chunk_index"]))
+
     # Process edges_data with None checks
-    weight = sum([dp["weight"] for dp in edges_data] + already_weights)
+    all_weights = [dp["weight"] for dp in edges_data] + already_weights
+    weight = sum(all_weights) / len(all_weights) if all_weights else 0.0  # 计算平均值
     description = GRAPH_FIELD_SEP.join(
         sorted(
             set(
@@ -392,22 +424,14 @@ async def _merge_edges_then_upsert(
             )
         )
     )
-
-    # Split all existing and new keywords into individual terms, then combine and deduplicate
-    all_keywords = set()
-    # Process already_keywords (which are comma-separated)
-    for keyword_str in already_keywords:
-        if keyword_str:  # Skip empty strings
-            all_keywords.update(k.strip() for k in keyword_str.split(",") if k.strip())
-    # Process new keywords from edges_data
-    for edge in edges_data:
-        if edge.get("keywords"):
-            all_keywords.update(
-                k.strip() for k in edge["keywords"].split(",") if k.strip()
+    keywords = GRAPH_FIELD_SEP.join(
+        sorted(
+            set(
+                [dp["keywords"] for dp in edges_data if dp.get("keywords")]
+                + already_keywords
             )
-    # Join all unique keywords with commas
-    keywords = ",".join(sorted(all_keywords))
-
+        )
+    )
     source_id = GRAPH_FIELD_SEP.join(
         set(
             [dp["source_id"] for dp in edges_data if dp.get("source_id")]
@@ -420,30 +444,9 @@ async def _merge_edges_then_upsert(
             + already_file_paths
         )
     )
-
-    for need_insert_id in [src_id, tgt_id]:
-        if not (await knowledge_graph_inst.has_node(need_insert_id)):
-            # # Discard this edge if the node does not exist
-            # if need_insert_id == src_id:
-            #     logger.warning(
-            #         f"Discard edge: {src_id} - {tgt_id} | Source node missing"
-            #     )
-            # else:
-            #     logger.warning(
-            #         f"Discard edge: {src_id} - {tgt_id} | Target node missing"
-            #     )
-            # return None
-            await knowledge_graph_inst.upsert_node(
-                need_insert_id,
-                node_data={
-                    "entity_id": need_insert_id,
-                    "source_id": source_id,
-                    "description": description,
-                    "entity_type": "UNKNOWN",
-                    "file_path": file_path,
-                    "created_at": int(time.time()),
-                },
-            )
+    # Merge chunk_index from all edges
+    chunk_indices = [str(dp.get("chunk_index", 0)) for dp in edges_data] + already_chunk_indices
+    chunk_index = GRAPH_FIELD_SEP.join(set(chunk_indices))
 
     force_llm_summary_on_merge = global_config["force_llm_summary_on_merge"]
 
@@ -454,14 +457,14 @@ async def _merge_edges_then_upsert(
 
     if num_fragment > 1:
         if num_fragment >= force_llm_summary_on_merge:
-            status_message = f"LLM merge E: {src_id} - {tgt_id} | {num_new_fragment}+{num_fragment-num_new_fragment}"
+            status_message = f"LLM merge E: {src_id} --> {tgt_id} | {num_new_fragment}+{num_fragment-num_new_fragment}"
             logger.info(status_message)
             if pipeline_status is not None and pipeline_status_lock is not None:
                 async with pipeline_status_lock:
                     pipeline_status["latest_message"] = status_message
                     pipeline_status["history_messages"].append(status_message)
             description = await _handle_entity_relation_summary(
-                f"({src_id}, {tgt_id})",
+                f"{src_id} -> {tgt_id}",
                 description,
                 global_config,
                 pipeline_status,
@@ -469,34 +472,28 @@ async def _merge_edges_then_upsert(
                 llm_response_cache,
             )
         else:
-            status_message = f"Merge E: {src_id} - {tgt_id} | {num_new_fragment}+{num_fragment-num_new_fragment}"
+            status_message = f"Merge E: {src_id} --> {tgt_id} | {num_new_fragment}+{num_fragment-num_new_fragment}"
             logger.info(status_message)
             if pipeline_status is not None and pipeline_status_lock is not None:
                 async with pipeline_status_lock:
                     pipeline_status["latest_message"] = status_message
                     pipeline_status["history_messages"].append(status_message)
 
-    await knowledge_graph_inst.upsert_edge(
-        src_id,
-        tgt_id,
-        edge_data=dict(
-            weight=weight,
-            description=description,
-            keywords=keywords,
-            source_id=source_id,
-            file_path=file_path,
-            created_at=int(time.time()),
-        ),
-    )
-
     edge_data = dict(
         src_id=src_id,
         tgt_id=tgt_id,
         description=description,
         keywords=keywords,
+        weight=weight,
         source_id=source_id,
         file_path=file_path,
+        chunk_index=chunk_index,
         created_at=int(time.time()),
+    )
+    await knowledge_graph_inst.upsert_edge(
+        src_id,
+        tgt_id,
+        edge_data=edge_data,
     )
 
     return edge_data
@@ -688,13 +685,14 @@ async def extract_entities(
     total_chunks = len(ordered_chunks)
 
     async def _process_extraction_result(
-        result: str, chunk_key: str, file_path: str = "unknown_source"
+        result: str, chunk_key: str, file_path: str = "unknown_source", chunk_index: int = 0
     ):
         """Process a single extraction result (either initial or gleaning)
         Args:
             result (str): The extraction result to process
             chunk_key (str): The chunk key for source tracking
             file_path (str): The file path for citation
+            chunk_index (int): The index of the chunk in the document
         Returns:
             tuple: (nodes_dict, edges_dict) containing the extracted entities and relationships
         """
@@ -716,14 +714,14 @@ async def extract_entities(
             )
 
             if_entities = await _handle_single_entity_extraction(
-                record_attributes, chunk_key, file_path
+                record_attributes, chunk_key, file_path, chunk_index
             )
             if if_entities is not None:
                 maybe_nodes[if_entities["entity_name"]].append(if_entities)
                 continue
 
             if_relation = await _handle_single_relationship_extraction(
-                record_attributes, chunk_key, file_path
+                record_attributes, chunk_key, file_path, chunk_index
             )
             if if_relation is not None:
                 maybe_edges[(if_relation["src_id"], if_relation["tgt_id"])].append(
@@ -746,6 +744,8 @@ async def extract_entities(
         content = chunk_dp["content"]
         # Get file path from chunk data or use default
         file_path = chunk_dp.get("file_path", "unknown_source")
+        # Get chunk order index from chunk data
+        chunk_index = chunk_dp.get("chunk_order_index", 0)
 
         # Get initial extraction
         hint_prompt = entity_extract_prompt.format(
@@ -760,9 +760,9 @@ async def extract_entities(
         )
         history = pack_user_ass_to_openai_messages(hint_prompt, final_result)
 
-        # Process initial extraction with file path
+        # Process initial extraction with file path and chunk index
         maybe_nodes, maybe_edges = await _process_extraction_result(
-            final_result, chunk_key, file_path
+            final_result, chunk_key, file_path, chunk_index
         )
 
         # Process additional gleaning results
@@ -777,9 +777,9 @@ async def extract_entities(
 
             history += pack_user_ass_to_openai_messages(continue_prompt, glean_result)
 
-            # Process gleaning result separately with file path
+            # Process gleaning result separately with file path and chunk index
             glean_nodes, glean_edges = await _process_extraction_result(
-                glean_result, chunk_key, file_path
+                glean_result, chunk_key, file_path, chunk_index
             )
 
             # Merge results - only add entities and edges with new names

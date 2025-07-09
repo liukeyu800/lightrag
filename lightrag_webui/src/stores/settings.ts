@@ -19,6 +19,12 @@ interface SettingsState {
   showLegend: boolean
   setShowLegend: (show: boolean) => void
 
+  // Node type filtering
+  highlightedNodeTypes: string[]
+  setHighlightedNodeTypes: (types: string[]) => void
+  toggleNodeTypeHighlight: (type: string) => void
+  clearNodeTypeHighlight: () => void
+
   showNodeLabel: boolean
   enableNodeDrag: boolean
 
@@ -77,6 +83,9 @@ const useSettingsStoreBase = create<SettingsState>()(
       showPropertyPanel: true,
       showNodeSearchBar: true,
       showLegend: false,
+
+      // Node type filtering
+      highlightedNodeTypes: [],
 
       showNodeLabel: true,
       enableNodeDrag: true,
@@ -163,12 +172,27 @@ const useSettingsStoreBase = create<SettingsState>()(
         })),
 
       setShowFileName: (show: boolean) => set({ showFileName: show }),
-      setShowLegend: (show: boolean) => set({ showLegend: show })
+      setShowLegend: (show: boolean) => set({ showLegend: show }),
+
+      // Node type filtering methods
+      setHighlightedNodeTypes: (types: string[]) => set({ highlightedNodeTypes: types }),
+      toggleNodeTypeHighlight: (type: string) => 
+        set((state) => {
+          const newTypes = [...state.highlightedNodeTypes]
+          const index = newTypes.indexOf(type)
+          if (index > -1) {
+            newTypes.splice(index, 1)
+          } else {
+            newTypes.push(type)
+          }
+          return { highlightedNodeTypes: newTypes }
+        }),
+      clearNodeTypeHighlight: () => set({ highlightedNodeTypes: [] })
     }),
     {
       name: 'settings-storage',
       storage: createJSONStorage(() => localStorage),
-      version: 13,
+      version: 14,
       migrate: (state: any, version: number) => {
         if (version < 2) {
           state.showEdgeLabel = false
@@ -231,6 +255,10 @@ const useSettingsStoreBase = create<SettingsState>()(
           if (state.querySettings) {
             state.querySettings.user_prompt = ''
           }
+        }
+        if (version < 14) {
+          // Add node type highlighting
+          state.highlightedNodeTypes = []
         }
         return state
       }

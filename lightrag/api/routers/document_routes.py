@@ -196,6 +196,28 @@ class ClearDocumentsResponse(BaseModel):
         }
 
 
+class DeleteDocumentResponse(BaseModel):
+    """Response model for single document deletion operation
+
+    Attributes:
+        status: Status of the delete operation
+        message: Detailed message describing the operation result
+    """
+
+    status: Literal["success", "not_found", "busy", "fail"] = Field(
+        description="Status of the delete operation"
+    )
+    message: str = Field(description="Message describing the operation result")
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "status": "success",
+                "message": "Document successfully deleted. Removed 5 entities and 10 relationships.",
+            }
+        }
+
+
 class ClearCacheRequest(BaseModel):
     """Request model for clearing cache
 
@@ -232,6 +254,66 @@ class ClearCacheResponse(BaseModel):
             "example": {
                 "status": "success",
                 "message": "Successfully cleared cache for modes: ['default', 'naive']",
+            }
+        }
+
+
+class ChunkResponse(BaseModel):
+    """Response model for a single chunk
+
+    Attributes:
+        chunk_id: Unique identifier for the chunk
+        content: Text content of the chunk
+        tokens: Number of tokens in the chunk
+        chunk_order_index: Order index of the chunk within the document
+        file_path: Path to the source file
+    """
+
+    chunk_id: str = Field(description="Unique identifier for the chunk")
+    content: str = Field(description="Text content of the chunk")
+    tokens: int = Field(description="Number of tokens in the chunk")
+    chunk_order_index: int = Field(description="Order index of the chunk within the document")
+    file_path: str = Field(description="Path to the source file")
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "chunk_id": "chunk-abc123",
+                "content": "This is the content of the chunk...",
+                "tokens": 150,
+                "chunk_order_index": 0,
+                "file_path": "documents/example.txt"
+            }
+        }
+
+
+class DocumentChunksResponse(BaseModel):
+    """Response model for document chunks
+
+    Attributes:
+        document_id: ID of the document
+        total_chunks: Total number of chunks
+        chunks: List of chunks for the document
+    """
+
+    document_id: str = Field(description="ID of the document")
+    total_chunks: int = Field(description="Total number of chunks")
+    chunks: List[ChunkResponse] = Field(description="List of chunks for the document")
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "document_id": "doc-abc123",
+                "total_chunks": 3,
+                "chunks": [
+                    {
+                        "chunk_id": "chunk-abc123",
+                        "content": "This is the first chunk...",
+                        "tokens": 150,
+                        "chunk_order_index": 0,
+                        "file_path": "documents/example.txt"
+                    }
+                ]
             }
         }
 
@@ -1009,6 +1091,114 @@ def create_document_routes(
             raise HTTPException(status_code=500, detail=str(e))
 
     @router.delete(
+        "/{document_id}",
+        response_model=DeleteDocumentResponse,
+        dependencies=[Depends(combined_auth)],
+    )
+    async def delete_document(document_id: str):
+        """
+        Delete a single document from the RAG system.
+
+        This endpoint deletes a specific document and all its related data (entities, relationships, chunks).
+        It handles the complex logic of node merging - if an entity or relationship comes from multiple
+        documents, it only removes the references from the deleted document while preserving references
+        from other documents.
+
+        Args:
+            document_id: The unique identifier of the document to delete
+
+        Returns:
+            DeleteDocumentResponse: A response object containing the status and message.
+                - status="success":     Document and related data were successfully deleted.
+                - status="not_found":   Document with the specified ID was not found.
+                - status="busy":        Operation could not be completed because the pipeline is busy.
+                - status="fail":        An error occurred during the deletion process.
+
+        Raises:
+            HTTPException: Raised when a serious error occurs during the deletion process,
+                          with status code 500 and error details in the detail field.
+        """
+        from lightrag.kg.shared_storage import (
+            get_namespace_data,
+            get_pipeline_status_lock,
+        )
+
+        # Get pipeline status and lock
+        pipeline_status = await get_namespace_data("pipeline_status")
+        pipeline_status_lock = get_pipeline_status_lock()
+
+        # Check and set status with lock
+        async with pipeline_status_lock:
+            if pipeline_status.get("busy", False):
+                return DeleteDocumentResponse(
+                    status="busy",
+                    message="Cannot delete document while pipeline is busy",
+                )
+            # Set busy to true
+            pipeline_status.update(
+                {
+                    "busy": True,
+                    "job_name": f"Deleting Document {document_id}",
+                    "job_start": datetime.now().isoformat(),
+                    "docs": 1,
+                    "batchs": 1,
+                    "cur_batch": 1,
+                    "request_pending": False,
+                    "latest_message": f"Starting deletion of document {document_id}",
+                }
+            )
+            # Clear and update history_messages
+            del pipeline_status["history_messages"][:]
+            pipeline_status["history_messages"].append(
+                f"Starting deletion of document {document_id}"
+            )
+
+        try:
+            # Check if document exists
+            doc_status = await rag.doc_status.get_by_id(document_id)
+            if not doc_status:
+                return DeleteDocumentResponse(
+                    status="not_found",
+                    message=f"Document {document_id} not found",
+                )
+
+            # Log start of deletion
+            if "history_messages" in pipeline_status:
+                pipeline_status["history_messages"].append(
+                    f"Document {document_id} found, starting deletion process"
+                )
+
+            # Use the existing adelete_by_doc_id method
+            await rag.adelete_by_doc_id(document_id)
+
+            # Log completion
+            if "history_messages" in pipeline_status:
+                pipeline_status["history_messages"].append(
+                    f"Successfully deleted document {document_id}"
+                )
+
+            return DeleteDocumentResponse(
+                status="success",
+                message=f"Document {document_id} successfully deleted",
+            )
+
+        except Exception as e:
+            error_msg = f"Error deleting document {document_id}: {str(e)}"
+            logger.error(error_msg)
+            logger.error(traceback.format_exc())
+            if "history_messages" in pipeline_status:
+                pipeline_status["history_messages"].append(error_msg)
+            raise HTTPException(status_code=500, detail=str(e))
+        finally:
+            # Reset busy status after completion
+            async with pipeline_status_lock:
+                pipeline_status["busy"] = False
+                completion_msg = f"Document deletion process for {document_id} completed"
+                pipeline_status["latest_message"] = completion_msg
+                if "history_messages" in pipeline_status:
+                    pipeline_status["history_messages"].append(completion_msg)
+
+    @router.delete(
         "", response_model=ClearDocumentsResponse, dependencies=[Depends(combined_auth)]
     )
     async def clear_documents():
@@ -1309,7 +1499,7 @@ def create_document_routes(
                             chunks_count=doc_status.chunks_count,
                             error=doc_status.error,
                             metadata=doc_status.metadata,
-                            file_path=doc_status.file_path,
+                            file_path=doc_status.file_path or "",
                         )
                     )
             return response
@@ -1370,5 +1560,116 @@ def create_document_routes(
             logger.error(f"Error clearing cache: {str(e)}")
             logger.error(traceback.format_exc())
             raise HTTPException(status_code=500, detail=str(e))
+
+    @router.get(
+        "/{document_id}/chunks",
+        response_model=DocumentChunksResponse,
+        dependencies=[Depends(combined_auth)],
+    )
+    async def get_document_chunks(document_id: str):
+        """
+        Get all chunks for a specific document.
+
+        This endpoint retrieves all text chunks that belong to a specific document,
+        including their content, token count, and order information.
+
+        Args:
+            document_id (str): The ID of the document to get chunks for.
+
+        Returns:
+            DocumentChunksResponse: A response object containing:
+                - document_id: The ID of the document
+                - total_chunks: Total number of chunks
+                - chunks: List of chunk objects with content and metadata
+
+        Raises:
+            HTTPException: 
+                - 404 if the document is not found
+                - 500 if an error occurs while retrieving chunks
+        """
+        try:
+            logger.info(f"Getting chunks for document: {document_id}")
+            
+            # Get all chunks from text_chunks storage
+            logger.info("Getting all chunks from storage...")
+            all_chunks = await rag.text_chunks.get_all()
+            logger.info(f"Retrieved {len(all_chunks)} chunks from storage")
+            
+            # Filter chunks that belong to this document
+            document_chunks = []
+            logger.info("Processing chunks...")
+            
+            for i, (chunk_id, chunk_data) in enumerate(all_chunks.items()):
+                if i < 3:  # Log first 3 chunks for debugging
+                    logger.info(f"Chunk {i}: ID={chunk_id}, Type={type(chunk_data)}, Data={chunk_data}")
+                
+                # Handle both dict and object types
+                if chunk_data is None:
+                    continue
+                    
+                try:
+                    # Try to access as dict first
+                    if isinstance(chunk_data, dict):
+                        full_doc_id = chunk_data.get("full_doc_id")
+                        content = chunk_data.get("content", "")
+                        tokens = chunk_data.get("tokens", 0)
+                        chunk_order_index = chunk_data.get("chunk_order_index", 0)
+                        file_path = chunk_data.get("file_path", "")
+                    # Try to access as object with attributes
+                    elif hasattr(chunk_data, 'full_doc_id'):
+                        full_doc_id = getattr(chunk_data, 'full_doc_id', None)
+                        content = getattr(chunk_data, 'content', "")
+                        tokens = getattr(chunk_data, 'tokens', 0)
+                        chunk_order_index = getattr(chunk_data, 'chunk_order_index', 0)
+                        file_path = getattr(chunk_data, 'file_path', "")
+                    else:
+                        # Skip if we can't determine the structure
+                        if i < 3:
+                            logger.warning(f"Skipping chunk {chunk_id}: unknown structure")
+                        continue
+                    
+                    if full_doc_id == document_id:
+                        document_chunks.append({
+                            "chunk_id": chunk_id,
+                            "content": content,
+                            "tokens": tokens,
+                            "chunk_order_index": chunk_order_index,
+                            "file_path": file_path
+                        })
+                        logger.info(f"Found matching chunk: {chunk_id}")
+                        
+                except Exception as e:
+                    logger.error(f"Error processing chunk {chunk_id}: {e}")
+                    continue
+            
+            # Sort chunks by order index
+            document_chunks.sort(key=lambda x: x["chunk_order_index"])
+            
+            # Convert to response objects
+            chunk_responses = [
+                ChunkResponse(
+                    chunk_id=chunk["chunk_id"],
+                    content=chunk["content"],
+                    tokens=chunk["tokens"],
+                    chunk_order_index=chunk["chunk_order_index"],
+                    file_path=chunk["file_path"]
+                )
+                for chunk in document_chunks
+            ]
+
+            return DocumentChunksResponse(
+                document_id=document_id,
+                total_chunks=len(chunk_responses),
+                chunks=chunk_responses
+            )
+
+        except HTTPException:
+            # Re-raise HTTP exceptions
+            raise
+        except Exception as e:
+            logger.error(f"Error getting chunks for document {document_id}: {str(e)}")
+            logger.error(f"Exception type: {type(e)}")
+            logger.error(traceback.format_exc())
+            raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
     return router

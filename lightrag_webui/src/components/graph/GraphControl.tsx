@@ -43,6 +43,7 @@ const GraphControl = ({ disableHoverEffect }: { disableHoverEffect?: boolean }) 
   const selectedEdge = useGraphStore.use.selectedEdge()
   const focusedEdge = useGraphStore.use.focusedEdge()
   const sigmaGraph = useGraphStore.use.sigmaGraph()
+  const highlightedNodeTypes = useSettingsStore.use.highlightedNodeTypes()
 
   /**
    * When component mount or maxIterations changes
@@ -213,6 +214,18 @@ const GraphControl = ({ disableHoverEffect }: { disableHoverEffect?: boolean }) 
           borderColor?: string
         } = { ...data, highlighted: data.highlighted || false, labelColor }
 
+        // Apply node type filtering
+        const typesArray = Array.isArray(highlightedNodeTypes) ? highlightedNodeTypes : []
+        const isFiltered = typesArray.length > 0 && !typesArray.includes(data.entity_type || '')
+        if (isFiltered) {
+          newData.color = Constants.nodeColorDisabled
+          newData.size = (data.size || 10) * 0.5  // Make filtered nodes smaller
+          if (isDarkTheme) {
+            newData.labelColor = Constants.nodeColorDisabled
+          }
+          return newData
+        }
+
         if (!disableHoverEffect) {
           newData.highlighted = false
           const _focusedNode = focusedNode || selectedNode
@@ -301,7 +314,8 @@ const GraphControl = ({ disableHoverEffect }: { disableHoverEffect?: boolean }) 
     hideUnselectedEdges,
     enableEdgeEvents,
     renderEdgeLabels,
-    renderLabels
+    renderLabels,
+    highlightedNodeTypes
   ])
 
   return null

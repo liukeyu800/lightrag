@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "lightrag": {
+      "command": "python",
+      "args": ["E:/yanyi/deepseek/LightRAG/mcp/lightrag_mcp_server_complete.py"],
+      "env": {
+        "LIGHTRAG_SERVER_URL": "http://localhost:9621",
+        "LIGHTRAG_API_KEY": ""
+      }
+    }
+  }
+} 

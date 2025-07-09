@@ -213,6 +213,7 @@ export type NodeType = {
   size: number
   color: string
   highlighted?: boolean
+  entity_type?: string
 }
 export type EdgeType = {
   label: string
@@ -352,6 +353,7 @@ const createSigmaGraph = (rawGraph: RawGraph | null) => {
       x: x,
       y: y,
       size: rawNode.size,
+      entity_type: rawNode.properties?.entity_type || '',
       // for node-border
       borderColor: Constants.nodeBorderColor,
       borderSize: 0.2
@@ -401,37 +403,41 @@ const createSigmaGraph = (rawGraph: RawGraph | null) => {
   return graph
 }
 
-const useLightrangeGraph = () => {
+const useLightragGraph = () => {
   const { t } = useTranslation()
-  const queryLabel = useSettingsStore.use.queryLabel()
-  const rawGraph = useGraphStore.use.rawGraph()
-  const sigmaGraph = useGraphStore.use.sigmaGraph()
-  const maxQueryDepth = useSettingsStore.use.graphQueryMaxDepth()
-  const maxNodes = useSettingsStore.use.graphMaxNodes()
-  const isFetching = useGraphStore.use.isFetching()
-  const nodeToExpand = useGraphStore.use.nodeToExpand()
-  const nodeToPrune = useGraphStore.use.nodeToPrune()
+  const queryLabel = useSettingsStore(state => state.queryLabel)
+  const rawGraph = useGraphStore(state => state.rawGraph)
+  const sigmaGraph = useGraphStore(state => state.sigmaGraph)
+  const maxQueryDepth = useSettingsStore(state => state.graphQueryMaxDepth)
+  const maxNodes = useSettingsStore(state => state.graphMaxNodes)
+  const isFetching = useGraphStore(state => state.isFetching)
+  const nodeToExpand = useGraphStore(state => state.nodeToExpand)
+  const nodeToPrune = useGraphStore(state => state.nodeToPrune)
+  const setGraphDataFetchAttempted = useGraphStore(state => state.setGraphDataFetchAttempted)
+  const setIsFetching = useGraphStore(state => state.setIsFetching)
+  const reset = useGraphStore(state => state.reset)
+  const resetSearchEngine = useGraphStore(state => state.resetSearchEngine)
+  const triggerNodeExpand = useGraphStore(state => state.triggerNodeExpand)
+  const triggerNodePrune = useGraphStore(state => state.triggerNodePrune)
+  const setSigmaGraph = useGraphStore(state => state.setSigmaGraph)
+  const setQueryLabel = useSettingsStore(state => state.setQueryLabel)
+  const message = useBackendState(state => state.message)
 
+  const getNode = useCallback((nodeId: string): RawNodeType | undefined => {
+    if (!rawGraph) return undefined
+    return rawGraph.getNode(nodeId)
+  }, [rawGraph])
+
+  const getEdge = useCallback((edgeId: string, isDynamicId: boolean = true): RawEdgeType | undefined => {
+    if (!rawGraph) return undefined
+    return rawGraph.getEdge(edgeId, isDynamicId)
+  }, [rawGraph])
 
   // Use ref to track if data has been loaded and initial load
   const dataLoadedRef = useRef(false)
   const initialLoadRef = useRef(false)
   // Use ref to track if empty data has been handled
   const emptyDataHandledRef = useRef(false)
-
-  const getNode = useCallback(
-    (nodeId: string) => {
-      return rawGraph?.getNode(nodeId) || null
-    },
-    [rawGraph]
-  )
-
-  const getEdge = useCallback(
-    (edgeId: string, dynamicId: boolean = true) => {
-      return rawGraph?.getEdge(edgeId, dynamicId) || null
-    },
-    [rawGraph]
-  )
 
   // Track if a fetch is in progress to prevent multiple simultaneous fetches
   const fetchInProgressRef = useRef(false)
@@ -542,12 +548,12 @@ const useLightrangeGraph = () => {
           state.setGraphIsEmpty(true);
 
           // Check if the empty graph is due to 401 authentication error
-          const errorMessage = useBackendState.getState().message;
+          const errorMessage = message;
           const isAuthError = errorMessage && errorMessage.includes('Authentication required');
 
           // Only clear queryLabel if it's not an auth error and current label is not empty
           if (!isAuthError && currentQueryLabel) {
-            useSettingsStore.getState().setQueryLabel('');
+            setQueryLabel('');
           }
 
           // Only clear last successful query label if it's not an auth error
@@ -870,6 +876,7 @@ const useLightrangeGraph = () => {
             x: x,
             y: y,
             size: nodeSize,
+            entity_type: newNode.properties?.entity_type || '',
             borderColor: Constants.nodeBorderColor,
             borderSize: 0.2
           });
@@ -930,7 +937,7 @@ const useLightrangeGraph = () => {
         rawGraph.buildDynamicMap();
 
         // Reset search engine to force rebuild
-        useGraphStore.getState().resetSearchEngine();
+        resetSearchEngine();
 
         // Update sizes for all nodes and edges
         updateNodeSizes(sigmaGraph, nodesWithDiscardedEdges, minDegree, maxDegree);
@@ -958,7 +965,7 @@ const useLightrangeGraph = () => {
       handleNodeExpand(nodeToExpand);
       // Reset the nodeToExpand state after handling
       window.setTimeout(() => {
-        useGraphStore.getState().triggerNodeExpand(null);
+        triggerNodeExpand(null);
       }, 0);
     }
   }, [nodeToExpand, sigmaGraph, rawGraph, t]);
@@ -1061,7 +1068,7 @@ const useLightrangeGraph = () => {
         rawGraph.buildDynamicMap();
 
         // Reset search engine to force rebuild
-        useGraphStore.getState().resetSearchEngine();
+        resetSearchEngine();
 
         // Show notification if we deleted more than just the selected node
         if (nodesToDelete.size > 1) {
@@ -1079,7 +1086,7 @@ const useLightrangeGraph = () => {
       handleNodePrune(nodeToPrune);
       // Reset the nodeToPrune state after handling
       window.setTimeout(() => {
-        useGraphStore.getState().triggerNodePrune(null);
+        triggerNodePrune(null);
       }, 0);
     }
   }, [nodeToPrune, sigmaGraph, rawGraph, getNodesThatWillBeDeleted, t]);
@@ -1097,7 +1104,11 @@ const useLightrangeGraph = () => {
     return graph as Graph<NodeType, EdgeType>
   }, [sigmaGraph])
 
-  return { lightrageGraph, getNode, getEdge }
+  return {
+    getNode,
+    getEdge,
+    lightrageGraph
+  }
 }
 
-export default useLightrangeGraph
+export default useLightragGraph

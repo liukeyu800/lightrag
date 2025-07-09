@@ -33,6 +33,7 @@
     "guestMode": "无需登陆"
   },
   "common": {
+    "creating": "创建中...",
     "cancel": "取消",
     "save": "保存",
     "saving": "保存中...",
@@ -55,6 +56,24 @@
       "cacheClearFailed": "清空缓存失败：\n{{error}}",
       "failed": "清空文档失败：\n{{message}}",
       "error": "清空文档失败：\n{{error}}"
+    },
+    "deleteDocument": {
+      "tooltip": "删除文档",
+      "title": "删除文档",
+      "description": "确定要删除文档 \"{{title}}\" 吗？",
+      "warning": "警告：此操作将永久删除该文档，无法恢复！",
+      "smartDeletionNote": "智能删除",
+      "smartDeletionDescription": "系统将自动检查并处理实体和关系的合并情况。如果实体或关系来自多个文档，只会删除与此文档相关的部分。",
+      "confirm": "此操作会删除该文档以及从该文档中提取的所有节点和关系数据。",
+      "confirmPrompt": "请输入 delete 确认删除",
+      "confirmPlaceholder": "输入 delete 确认",
+      "confirmButton": "删除",
+      "deleting": "删除中...",
+      "success": "文档 \"{{title}}\" 删除成功",
+      "notFound": "文档 {{id}} 未找到",
+      "busy": "无法删除文档，流水线正忙",
+      "failed": "删除文档失败：{{message}}",
+      "error": "删除文档失败：{{error}}"
     },
     "uploadDocuments": {
       "button": "上传",
@@ -105,7 +124,8 @@
         "chunks": "分块",
         "created": "创建时间",
         "updated": "更新时间",
-        "metadata": "元数据"
+        "metadata": "元数据",
+        "actions": "操作"
       },
       "status": {
         "all": "全部",
@@ -143,10 +163,16 @@
   "graphPanel": {
     "dataIsTruncated": "图数据已截断至最大返回节点数",
     "statusDialog": {
-      "title": "LightRAG 服务器设置",
+      "title": "服务器设置",
       "description": "查看当前系统状态和连接信息"
     },
     "legend": "图例",
+    "selectOneType": "仅显示一种类型",
+    "showAll": "显示全部",
+    "clearFilter": "清除过滤",
+    "clickToFilter": "点击过滤此类型",
+    "clickToShow": "点击显示此类型",
+    "filteredTypes": "已过滤 {{count}}/{{total}} 种类型",
     "nodeTypes": {
       "person": "人物角色",
       "category": "分类",
@@ -251,14 +277,15 @@
         "relationUpdated": "关系更新成功"
       },
       "node": {
-        "title": "节点",
+        "title": "节点属性",
         "id": "ID",
         "labels": "标签",
         "degree": "度数",
         "properties": "属性",
         "relationships": "关系(子图内)",
-        "expandNode": "扩展节点",
-        "pruneNode": "修剪节点",
+        "expand": "展开",
+        "create": "新建",
+        "prune": "删除",
         "deleteAllNodesError": "拒绝删除图中的所有节点",
         "nodesRemoved": "已删除 {{count}} 个节点，包括孤立节点",
         "noNewNodes": "没有发现可以扩展的节点",
@@ -267,6 +294,7 @@
           "entity_id": "名称",
           "entity_type": "类型",
           "source_id": "信源ID",
+          "chunk_index": "块索引",
           "Neighbour": "邻接",
           "file_path": "信源",
           "keywords": "Keys",
@@ -294,7 +322,23 @@
       "andOthers": "还有 {count} 个",
       "refreshTooltip": "重载图形数据(添加文件后需重载)"
     },
-    "emptyGraph": "无数据(请重载图形数据)"
+    "emptyGraph": "无数据(请重载图形数据)",
+    "createNode": {
+      "title": "创建新节点",
+      "description": "创建一个新节点并与当前节点建立关系",
+      "documentBasedNotice": "注意：新节点将通过文档处理的方式创建，可能需要几秒钟才能在图中显示。",
+      "entityName": "节点名称",
+      "entityNamePlaceholder": "输入节点名称",
+      "entityType": "节点类型",
+      "entityTypePlaceholder": "输入节点类型",
+      "description": "节点描述",
+      "descriptionPlaceholder": "输入节点描述",
+      "relationDescription": "关系描述",
+      "relationDescriptionPlaceholder": "输入与当前节点的关系描述",
+      "entityNameRequired": "节点名称不能为空",
+      "success": "节点创建成功",
+      "error": "节点创建失败"
+    }
   },
   "retrievePanel": {
     "chatMessage": {
